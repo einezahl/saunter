@@ -21,6 +21,53 @@ log = logging.getLogger(__name__)
 _state: dict[str, Any] = {}
 
 
+# ----- request/response schemas -----
+# Defined at module scope so FastAPI can resolve them under
+# `from __future__ import annotations` (typing.get_type_hints only sees
+# module globals, not function closures).
+
+
+class CreateWalkReq(BaseModel):
+    label: str | None = None
+
+
+class CreateWalkResp(BaseModel):
+    walk_id: str
+
+
+class DispatchReq(BaseModel):
+    prompt: str
+    python_execution: bool = False
+
+
+class DispatchResp(BaseModel):
+    job_id: str
+    status: str
+
+
+class JobResp(BaseModel):
+    job_id: str
+    status: str
+    summary: str | None = None
+    error: str | None = None
+    created_at: str
+    completed_at: str | None = None
+
+
+class HistoryEntry(BaseModel):
+    job_id: str
+    status: str
+    prompt: str
+    summary: str | None = None
+    error: str | None = None
+    created_at: str
+
+
+class HistoryResp(BaseModel):
+    walk_id: str
+    entries: list[HistoryEntry]
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = load_settings()
@@ -53,42 +100,6 @@ def create_app() -> FastAPI:
     settings = load_settings()
     auth = make_auth_dependency(settings.bearer_token)
     app = FastAPI(title="saunter", lifespan=lifespan)
-
-    # ----- schemas -----
-
-    class CreateWalkReq(BaseModel):
-        label: str | None = None
-
-    class CreateWalkResp(BaseModel):
-        walk_id: str
-
-    class DispatchReq(BaseModel):
-        prompt: str
-        python_execution: bool = False
-
-    class DispatchResp(BaseModel):
-        job_id: str
-        status: str
-
-    class JobResp(BaseModel):
-        job_id: str
-        status: str
-        summary: str | None = None
-        error: str | None = None
-        created_at: str
-        completed_at: str | None = None
-
-    class HistoryEntry(BaseModel):
-        job_id: str
-        status: str
-        prompt: str
-        summary: str | None = None
-        error: str | None = None
-        created_at: str
-
-    class HistoryResp(BaseModel):
-        walk_id: str
-        entries: list[HistoryEntry]
 
     # ----- helpers -----
 
