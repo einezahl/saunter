@@ -25,11 +25,23 @@ from typing import Any
 
 import httpx
 from mcp.server.fastmcp import FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
 
 SAUNTER_URL = os.environ.get("SAUNTER_URL", "http://127.0.0.1:8765")
 SAUNTER_TOKEN = os.environ["SAUNTER_TOKEN"]
 
-mcp = FastMCP("saunter", json_response=True)
+# DNS-rebinding protection (Host-header whitelist) is off: claude.ai reaches
+# this server through a public tunnel whose hostname changes on every
+# restart, so a static whitelist is impractical. The protection guards
+# against a browser-side attack vector that doesn't apply here — the MCP
+# server is called by Anthropic's backend, not by browsers. The real
+# perimeter is the unguessable tunnel URL plus the bearer token this
+# server holds for the bridge.
+mcp = FastMCP(
+    "saunter",
+    json_response=True,
+    transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
+)
 
 _client = httpx.AsyncClient(
     base_url=SAUNTER_URL,
