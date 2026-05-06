@@ -27,7 +27,7 @@ Phone (voice mode)              Home PC
    │             │ HTTP            │
    │             ▼                 │
    │   ┌──────────────────────┐    │
-   │   │ saunter FastAPI   │◄───┤  bound to Tailscale iface
+   │   │ saunter FastAPI      │◄───┤  bound to Tailscale iface
    │   │ (app.py)             │    │
    │   └─────────┬────────────┘    │
    │             │ subprocess      │
