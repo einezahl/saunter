@@ -24,7 +24,7 @@ Saunter is a **two-process bridge** that lets the user dispatch coding tasks to 
 claude.ai voice → MCP server (saunter.mcp_server) → HTTP+bearer → FastAPI bridge (saunter.app) → subprocess `claude -p`
 ```
 
-**`saunter.mcp_server`** is a thin FastMCP proxy. Each `@mcp.tool()` does one HTTP call to the bridge with the shared bearer token. It exposes five tools to claude.ai: `start_walk`, `formulate_claude_code_prompt`, `dispatch_to_claude_code`, `check_job`, `get_walk_history`.
+**`saunter.mcp_server`** is a thin FastMCP proxy. Each `@mcp.tool()` does one HTTP call to the bridge with the shared bearer token. It exposes four tools to claude.ai: `start_walk`, `dispatch_to_claude_code`, `check_job`, `get_walk_history`. Voice-mode Claude writes the precise prompt itself from the conversation — there is no server-side prompt-formulation step.
 
 **`saunter.app`** is the FastAPI bridge. The dispatch endpoint is fire-and-forget — it inserts a pending job, kicks off `asyncio.create_task(run_job(...))`, and returns immediately with `job_id`. The client polls `/walks/{id}/jobs/{id}`. This polling pattern exists because Claude.ai voice mode tolerates short tool waits but not multi-minute ones.
 
@@ -36,15 +36,13 @@ claude.ai voice → MCP server (saunter.mcp_server) → HTTP+bearer → FastAPI 
 
 `python_execution` is a per-dispatch boolean that flows: user's verbal grant → MCP `dispatch_to_claude_code(python_execution=True)` → bridge → `build_tool_flags(True)` → adds `Bash(python:*)`, `Bash(python3:*)`, `Bash(uv run:*)` to allowed.
 
-**`saunter.formulator`** uses the Anthropic SDK (separate from the `claude` CLI auth) to translate loose voice-conversation intents into precise prompts. It receives walk history so it can avoid repeating failed approaches. Disabled if `SAUNTER_ANTHROPIC_API_KEY` is unset.
-
-**`saunter.store`** is SQLite. The `walks → jobs` hierarchy is the unit of context propagation: `get_walk_history(walk_id)` is fed into both the formulator (to inform new prompts) and the runner system prompt (so each dispatch sees prior attempts in the same walk).
+**`saunter.store`** is SQLite. The `walks → jobs` hierarchy is the unit of context propagation: `get_walk_history(walk_id)` is fed into the runner system prompt (so each dispatch sees prior attempts in the same walk) and is also surfaced to voice-mode Claude via the `get_walk_history` MCP tool when it needs to write a follow-up prompt.
 
 **`saunter.settings`** uses `pydantic-settings` with prefix `SAUNTER_` and reads `.env`. `project_root` and `bearer_token` are required; everything else has defaults. `resolved_parent()` returns `project_parent or project_root.parent` and is what the runner passes to `--add-dir` for read-only sibling access (e.g. `data/` next to the repo).
 
 ## Conventions specific to this repo
 
 - Line length is **100** (set in `[tool.ruff]`), not the default 88 from the global Python style guide.
-- Module-level state in `app.py` lives in a `_state: dict` populated by `lifespan`; access via `get_store()`/`get_runner()`/`get_formulator()` helpers, not by reaching into `_state` directly.
+- Module-level state in `app.py` lives in a `_state: dict` populated by `lifespan`; access via `get_store()`/`get_runner()` helpers, not by reaching into `_state` directly.
 - Tests stay hermetic by writing SQLite to `tmp_path` — no global DB fixtures.
 - The walk-mode system prompt template uses two placeholders: `{walk_history}` and `{python_execution_status}`. If you add another, update `ClaudeRunner._build_system_prompt`.

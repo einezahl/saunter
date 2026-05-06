@@ -4,7 +4,7 @@ Voice-driven bridge from a Claude.ai voice-mode conversation to a local Claude C
 
 ## What it does
 
-Walking somewhere, you talk to Claude in voice mode. When you've iterated on an idea enough, you say "let's send this to Claude Code." A precise prompt is formulated, you confirm verbally, and it's dispatched to Claude Code on your home machine, which executes within a constrained permission set and returns an intent-level summary that gets read back to you. No buttons.
+Walking somewhere, you talk to Claude in voice mode. When you've iterated on an idea enough, you say "let's send this to Claude Code." Voice-mode Claude writes a precise prompt itself, reads it back, you confirm verbally, and it's dispatched to Claude Code on your home machine, which executes within a constrained permission set and returns an intent-level summary that gets read back to you. No buttons.
 
 ## Architecture
 
@@ -36,12 +36,11 @@ Phone (voice mode)              Home PC
 
 ## Components
 
-- **`saunter/app.py`** — FastAPI service. Endpoints: `POST /walks`, `POST /walks/{id}/formulate`, `POST /walks/{id}/dispatch`, `GET /walks/{id}/jobs/{id}`, `GET /walks/{id}/history`. Bearer-token auth.
+- **`saunter/app.py`** — FastAPI service. Endpoints: `POST /walks`, `POST /walks/{id}/dispatch`, `GET /walks/{id}/jobs/{id}`, `GET /walks/{id}/history`. Bearer-token auth.
 - **`saunter/runner.py`** — Wraps `claude -p` with `--allowedTools`, `--disallowedTools`, `--append-system-prompt`, `--add-dir`, `--output-format json`. Returns the structured result.
 - **`saunter/permissions.py`** — Encodes the policy: read parent dir, write repo only, git add/commit/branch ok, pytest ok, python only with explicit flag, no rm/push/reset --hard.
-- **`saunter/formulator.py`** — Calls the Anthropic API to translate loose intents into precise Claude Code prompts.
 - **`saunter/store.py`** — SQLite. Walks, jobs, rolling history.
-- **`saunter/mcp_server.py`** — FastMCP server exposing `start_walk`, `formulate_claude_code_prompt`, `dispatch_to_claude_code`, `check_job`, `get_walk_history` to claude.ai.
+- **`saunter/mcp_server.py`** — FastMCP server exposing `start_walk`, `dispatch_to_claude_code`, `check_job`, `get_walk_history` to claude.ai.
 - **`prompts/walk_mode.md`** — System prompt that constrains Claude Code to intent-level summaries and includes rolling history.
 
 ## Setup on your home PC
@@ -60,7 +59,7 @@ sudo tailscale up
 # 3. Configure
 cp .env.example .env
 # Edit .env: set SAUNTER_PROJECT_ROOT, SAUNTER_BEARER_TOKEN (generate with `openssl rand -hex 32`),
-# SAUNTER_ANTHROPIC_API_KEY, SAUNTER_HOST (set to your Tailscale IP).
+# SAUNTER_HOST (set to your Tailscale IP).
 
 # 4. Run the bridge in tmux
 tmux new -d -s saunter 'cd ~/saunter && source .venv/bin/activate && python -m saunter'
@@ -91,12 +90,12 @@ tmux new -d -s walkmcp 'cd ~/saunter && source .venv/bin/activate && \
    → calls `start_walk`, gets a walk_id, holds onto it.
 3. Talk loosely. Iterate on the idea.
 4. When ready: "OK, let's send this to Claude Code."
-   → calls `formulate_claude_code_prompt`, reads the prompt back to you.
+   → voice-mode Claude writes the precise prompt itself and reads it back to you.
 5. Confirm or correct verbally. On confirmation:
-   → calls `dispatch_to_claude_code`, gets a job_id.
+   → calls `dispatch_to_claude_code` with the agreed prompt, gets a job_id.
 6. Keep talking about other things while it runs.
 7. "Check on the dispatch" → `check_job` → reads the summary back.
-8. On failure or partial result, the next formulation will see the history and adjust.
+8. On failure or partial result, voice-mode Claude can pull `get_walk_history` and adjust the next prompt.
 
 ## Permission policy reference
 

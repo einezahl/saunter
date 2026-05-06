@@ -32,10 +32,6 @@ class Settings(BaseSettings):
     # Storage
     db_path: Path = Field(default=Path.home() / ".saunter" / "saunter.db")
 
-    # Anthropic API key for the formulate step (separate from claude CLI auth).
-    anthropic_api_key: str = Field(default="", description="For prompt-formulation calls.")
-    formulate_model: str = Field(default="claude-sonnet-4-6")
-
     # Auth — shared bearer token between claude.ai MCP and bridge.
     bearer_token: str = Field(..., description="Random secret, sent as Authorization: Bearer.")
 

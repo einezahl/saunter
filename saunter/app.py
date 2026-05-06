@@ -8,10 +8,9 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from .auth import make_auth_dependency
-from .formulator import Formulator
 from .runner import ClaudeRunner
 from .settings import Settings, load_settings
 from .store import Store
@@ -38,16 +37,9 @@ async def lifespan(app: FastAPI):
         system_prompt_template=template,
     )
 
-    formulator = (
-        Formulator(settings.anthropic_api_key, settings.formulate_model)
-        if settings.anthropic_api_key
-        else None
-    )
-
     _state["settings"] = settings
     _state["store"] = store
     _state["runner"] = runner
-    _state["formulator"] = formulator
 
     log.info(
         "saunter ready",
@@ -69,13 +61,6 @@ def create_app() -> FastAPI:
 
     class CreateWalkResp(BaseModel):
         walk_id: str
-
-    class FormulateReq(BaseModel):
-        intent: str
-        extra_context: str | None = None
-
-    class FormulateResp(BaseModel):
-        prompt: str
 
     class DispatchReq(BaseModel):
         prompt: str
@@ -113,9 +98,6 @@ def create_app() -> FastAPI:
     def get_runner() -> ClaudeRunner:
         return _state["runner"]
 
-    def get_formulator() -> Formulator | None:
-        return _state["formulator"]
-
     def require_walk(walk_id: str) -> None:
         if not get_store().walk_exists(walk_id):
             raise HTTPException(404, f"walk {walk_id} not found")
@@ -138,20 +120,6 @@ def create_app() -> FastAPI:
     async def create_walk(body: CreateWalkReq) -> CreateWalkResp:
         walk_id = get_store().create_walk(body.label)
         return CreateWalkResp(walk_id=walk_id)
-
-    @app.post(
-        "/walks/{walk_id}/formulate",
-        response_model=FormulateResp,
-        dependencies=[Depends(auth)],
-    )
-    async def formulate(walk_id: str, body: FormulateReq) -> FormulateResp:
-        require_walk(walk_id)
-        f = get_formulator()
-        if f is None:
-            raise HTTPException(503, "formulator disabled (no anthropic_api_key configured)")
-        history = get_store().get_walk_history(walk_id)
-        prompt = await f.formulate(body.intent, history, body.extra_context)
-        return FormulateResp(prompt=prompt)
 
     @app.post(
         "/walks/{walk_id}/dispatch",

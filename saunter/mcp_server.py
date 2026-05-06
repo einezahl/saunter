@@ -61,29 +61,6 @@ async def start_walk(label: str | None = None) -> dict[str, Any]:
 
 
 @mcp.tool()
-async def formulate_claude_code_prompt(
-    walk_id: str,
-    intent: str,
-    extra_context: str | None = None,
-) -> dict[str, Any]:
-    """Translate a loose conversational intent into a precise Claude Code prompt.
-
-    Call this AFTER the user has signaled they want to dispatch (e.g. "ok let's
-    send this to Claude Code"). Read the returned prompt back to the user
-    verbally and ask for confirmation before dispatching.
-
-    Args:
-        walk_id: from start_walk
-        intent: natural-language description of what should happen
-        extra_context: any additional context from the conversation
-    """
-    return await _post(
-        f"/walks/{walk_id}/formulate",
-        {"intent": intent, "extra_context": extra_context},
-    )
-
-
-@mcp.tool()
 async def dispatch_to_claude_code(
     walk_id: str,
     prompt: str,
@@ -96,7 +73,8 @@ async def dispatch_to_claude_code(
 
     Args:
         walk_id: from start_walk
-        prompt: a precise, action-oriented prompt (use formulate_claude_code_prompt first)
+        prompt: a precise, action-oriented prompt — write it directly from the
+            voice conversation; the user will confirm verbally before this is called
         python_execution: set True ONLY if the user explicitly granted permission
             to run Python in this dispatch
     """
