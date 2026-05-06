@@ -1,0 +1,30 @@
+[project]
+name = "saunter"
+version = "0.1.0"
+description = "Voice-driven bridge from claude.ai to a local Claude Code instance."
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "anthropic>=0.39",
+    "httpx>=0.27",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.24", "ruff>=0.7"]
+
+[project.scripts]
+saunter = "saunter.__main__:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["saunter"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
