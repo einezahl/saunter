@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -30,11 +31,35 @@ class ClaudeRunner:
         timeout_seconds: int,
         system_prompt_template: str,
     ) -> None:
+        self._validate_config(binary, project_root, project_parent)
         self.binary = binary
         self.project_root = project_root
         self.project_parent = project_parent
         self.timeout_seconds = timeout_seconds
         self.system_prompt_template = system_prompt_template
+
+    @staticmethod
+    def _validate_config(
+        binary: str, project_root: Path, project_parent: Path
+    ) -> None:
+        """Fail fast on misconfiguration so saunter refuses to start broken.
+
+        Without this, a missing project_root would surface as a misleading
+        "claude binary not found" on the first dispatch, because
+        asyncio.create_subprocess_exec raises FileNotFoundError when either
+        the binary or the cwd is missing.
+        """
+        problems = []
+        if not project_root.is_dir():
+            problems.append(f"project_root is not a directory: {project_root}")
+        if not project_parent.is_dir():
+            problems.append(f"project_parent is not a directory: {project_parent}")
+        if shutil.which(binary) is None:
+            problems.append(f"claude binary not found or not executable: {binary!r}")
+        if problems:
+            raise RuntimeError(
+                "ClaudeRunner configuration invalid:\n  - " + "\n  - ".join(problems)
+            )
 
     def _build_system_prompt(
         self, walk_history: list[dict[str, Any]], python_execution: bool
@@ -101,10 +126,18 @@ class ClaudeRunner:
                 error=f"timeout after {self.timeout_seconds}s",
             )
         except FileNotFoundError:
-            return ClaudeResult(
-                success=False, summary="", raw={},
-                error=f"claude binary not found: {self.binary!r}",
-            )
+            # Validation runs at init, so this only triggers if state changed
+            # after the runner was constructed (binary or cwd disappeared).
+            if not self.project_root.is_dir():
+                err = f"project_root no longer exists: {self.project_root}"
+            elif shutil.which(self.binary) is None:
+                err = f"claude binary missing: {self.binary!r}"
+            else:
+                err = (
+                    f"FileNotFoundError running claude "
+                    f"(binary={self.binary!r}, cwd={self.project_root})"
+                )
+            return ClaudeResult(success=False, summary="", raw={}, error=err)
 
         if proc.returncode != 0:
             return ClaudeResult(
