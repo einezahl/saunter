@@ -6,6 +6,10 @@ Voice-driven bridge from a Claude.ai voice-mode conversation to a local Claude C
 
 Walking somewhere, you talk to Claude in voice mode. When you've iterated on an idea enough, you say "let's send this to Claude Code." Voice-mode Claude writes a precise prompt itself, reads it back, you confirm verbally, and it's dispatched to Claude Code on your home machine, which executes within a constrained permission set and returns an intent-level summary that gets read back to you. No buttons.
 
+## Status
+
+**Currently blocked on the claude.ai side.** As of 2026-05-06, claude.ai voice mode does not surface custom MCP connectors — connectors work in text mode but not voice mode (see [`anthropics/claude-ai-mcp#146`](https://github.com/anthropics/claude-ai-mcp/issues/146), open and unanswered). The bridge, MCP server, permission policy, and walk store in this repo are wired and verified working end-to-end; the only missing piece is Anthropic exposing custom connectors to voice mode. We're waiting on that. Until then, **text-mode-with-phone-dictation** in claude.ai is a usable fallback — connector behaviour is identical there.
+
 ## Architecture
 
 ```
@@ -48,8 +52,7 @@ Phone (voice mode)              Home PC
 ```bash
 # 1. Install
 git clone <this repo> ~/saunter && cd ~/saunter
-uv venv && source .venv/bin/activate
-uv pip install -e ".[dev]"
+uv sync --extra dev   # creates .venv and installs project + dev deps
 
 # 2. Tailscale
 curl -fsSL https://tailscale.com/install.sh | sh
@@ -62,18 +65,20 @@ cp .env.example .env
 # SAUNTER_HOST (set to your Tailscale IP).
 
 # 4. Run the bridge in tmux
-tmux new -d -s saunter 'cd ~/saunter && source .venv/bin/activate && python -m saunter'
+tmux new -d -s saunter 'cd ~/saunter && uv run python -m saunter'
 
-# 5. Run the MCP server (separate tmux window — needs to be reachable from claude.ai)
-# Two options for exposure:
-#   (a) Cloudflare Tunnel — recommended; gives you a public https URL
-#       cloudflared tunnel --url http://localhost:9000
-#   (b) ngrok — fine for testing
-#       ngrok http 9000
-tmux new -d -s walkmcp 'cd ~/saunter && source .venv/bin/activate && \
+# 5. Run the MCP server (separate tmux window — needs to be reachable from claude.ai).
+# It binds 127.0.0.1:8000 by default (FastMCP's default port).
+tmux new -d -s walkmcp 'cd ~/saunter && \
     SAUNTER_URL=http://127.0.0.1:8765 \
     SAUNTER_TOKEN=<same token> \
-    python -m saunter.mcp_server'
+    uv run python -m saunter.mcp_server'
+
+# 6. Expose the MCP server publicly so claude.ai can reach it:
+#   (a) Cloudflare Tunnel — recommended; gives you a public https URL
+#       cloudflared tunnel --url http://localhost:8000
+#   (b) ngrok — fine for testing
+#       ngrok http 8000
 ```
 
 ## Setup on claude.ai
@@ -81,7 +86,7 @@ tmux new -d -s walkmcp 'cd ~/saunter && source .venv/bin/activate && \
 1. Settings → Connectors → Add custom connector.
 2. URL: the public HTTPS URL from cloudflared/ngrok, with `/mcp` suffix.
 3. Auth: leave blank (the bearer token is wired into the MCP server's outbound client; claude.ai itself doesn't need it).
-4. Verify the connector lists the five tools.
+4. Verify the connector lists the four tools (`start_walk`, `dispatch_to_claude_code`, `check_job`, `get_walk_history`).
 
 ## On a walk
 
